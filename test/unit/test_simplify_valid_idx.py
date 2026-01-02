@@ -452,5 +452,14 @@ class TestImageSimplification(unittest.TestCase):
     load = get_load_image_uop((32, 1024, 4), valid, (alu0, alu1))
     self.check(load, "(lidx1<7)", "((gidx0*2+lidx1*512+(lidx0*8192+r0*4096)+-11711)//4%1024)", "(lidx0*2+r0+-3)")
 
+class TestUnfoldableImageChannelSelection(unittest.TestCase):
+  def test_bounded_channel_no_nan(self):
+    # unfoldable image load with bounded idx % 4 range should not have NAN fallback
+    lidx = Special("lidx", 2)  # range [0, 1], so idx % 4 is [0, 1]
+    load = UOp(Ops.LOAD, dtypes.float, (UOp(Ops.DEFINE_GLOBAL, dtypes.imagef((10, 10, 4)), arg=0).index(lidx, ptr=True), UOp.const(dtypes.float, 0)))
+    with Context(NOOPT=1, SPEC=0):
+      result = full_rewrite_to_sink(load.sink()).src[0]
+    self.assertEqual(sum(1 for u in result.toposort() if u.op is Ops.CONST and u.arg != u.arg), 0)  # no NAN
+
 if __name__ == '__main__':
   unittest.main()
